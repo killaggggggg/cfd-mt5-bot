@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
@@ -49,12 +50,16 @@ class LiveMT5Gateway:
             params["password"] = self._conn.password
             params["server"] = self._conn.server
 
-        if not mt5.initialize(**params):
-            mt5.shutdown()
-            if not mt5.initialize():
-                return False
+        try:
+            if not mt5.initialize(**params):
+                mt5.shutdown()
+                if not mt5.initialize():
+                    return False
 
-        return mt5.account_info() is not None
+            return mt5.account_info() is not None
+        except Exception as exc:
+            logging.getLogger("cfd_bot").warning("MT5 connect failed: %s", exc)
+            return False
 
     def disconnect(self) -> None:
         mt5.shutdown()

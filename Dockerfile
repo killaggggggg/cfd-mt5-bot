@@ -6,7 +6,7 @@ RUN npm ci
 COPY ui/ ./
 RUN npm run build
 
-FROM python:3.11-slim
+FROM python:3.12-slim
 
 WORKDIR /app
 
