@@ -18,7 +18,7 @@ from cfd_bot.domain.models import (
     PreventiveDecision,
     TradeSignal,
 )
-from cfd_bot.domain.ports import CalendarPort, MarketGatewayPort, OrderExecutorPort, StrategyPort
+from cfd_bot.domain.ports import CalendarPort, MarketGatewayPort, NotifierPort, OrderExecutorPort, StrategyPort
 from cfd_bot.domain.preventive_guard import PreventiveGuard
 from cfd_bot.domain.risk_engine import RiskEngine
 
@@ -90,6 +90,7 @@ class BotRunner:
         strategy: StrategyPort,
         executor: Optional[OrderExecutorPort] = None,
         calendar_service: Optional[CalendarPort] = None,
+        notifier: Optional[NotifierPort] = None,
     ) -> None:
         if executor is None:
             raise ValueError("BotRunner requires an OrderExecutorPort implementation.")
@@ -97,6 +98,7 @@ class BotRunner:
         self._gw = gateway
         self._strategy = strategy
         self._calendar = calendar_service
+        self._notifier = notifier
         self._guard = PreventiveGuard(config.preventive, calendar_service=self._calendar)
         self._risk = RiskEngine(config.risk)
         self._executor = executor
@@ -216,7 +218,7 @@ class BotRunner:
             if execution.executed
             else ("dry_run_ok" if execution.dry_run and execution.retcode == 0 else "execution_failed")
         )
-        return EvaluationCycleResult(
+        result = EvaluationCycleResult(
             status=status,
             signal=signal,
             preventive=preventive,
@@ -224,6 +226,34 @@ class BotRunner:
             execution=execution,
             adjustments=adjustments,
         )
+        self._notify_cycle(result)
+        return result
+
+    def _notify_cycle(self, result: EvaluationCycleResult) -> None:
+        if self._notifier is None:
+            return
+        for adj in result.adjustments:
+            if adj.executed:
+                self._notifier.notify(
+                    f"SL/Position Update ({adj.symbol})",
+                    f"Ticket: `{adj.ticket}` | Action: `{adj.action_name}`\nNew SL: `{adj.new_sl}`\n{adj.comment}",
+                )
+        if result.signal is None or result.execution is None:
+            return
+        sig = result.signal
+        lot = result.lot_plan.lot if result.lot_plan else 0.0
+        if result.status in {"executed", "dry_run_ok", "execution_failed"}:
+            mode_tag = "DRY-RUN" if result.execution.dry_run else "LIVE"
+            self._notifier.notify(
+                f"{mode_tag} {result.status.upper()} | {sig.symbol} {sig.side.value}",
+                (
+                    f"Strategy: `{self._strategy.name}`\n"
+                    f"Lot: `{lot}` | Entry: `{sig.entry_price}`\n"
+                    f"SL: `{sig.sl_price}` | TP: `{sig.tp_price}`\n"
+                    f"Reason: {sig.reason}\n"
+                    f"Exec: {result.execution.comment}"
+                ),
+            )
 
     def run_forever(self) -> None:
         if not self._gw.connect():

@@ -107,7 +107,10 @@ class TestPluggableOffensiveStrategies(unittest.TestCase):
 
         descriptors = list_strategy_descriptors()
         names = {d["name"] for d in descriptors}
-        self.assertEqual(names, {"M5KernelPullback", "VolatilitySqueezeBreakout", "M5RangeScalper"})
+        self.assertEqual(
+            names,
+            {"M5KernelPullback", "VolatilitySqueezeBreakout", "M5RangeScalper", "AMTVolumeProfile"},
+        )
 
         m5_strat = build_strategy("M5KernelPullback", {"fast_ema_period": "20", "min_adx": 22.0})
         self.assertEqual(m5_strat.name, "M5KernelPullback")
@@ -789,6 +792,196 @@ class TestPluggableOffensiveStrategies(unittest.TestCase):
         for tr in rep_def.trades:
             if tr.outcome == "WIN":
                 self.assertGreater(tr.pnl_money, 0.0)
+
+
+class TestAMTVolumeProfileStrategy(unittest.TestCase):
+    def test_volume_profile_levels_locate_poc_and_value_area(self) -> None:
+        import numpy as np
+        from cfd_bot.domain.strategies.amt_volume_profile import compute_volume_profile_levels
+
+        highs = np.array([102.0, 103.0, 102.5, 106.0, 107.0, 110.0, 101.0], dtype=float)
+        lows = np.array([100.0, 101.0, 100.5, 104.0, 105.0, 108.0, 99.0], dtype=float)
+        vols = np.array([500.0, 600.0, 550.0, 80.0, 60.0, 40.0, 100.0], dtype=float)
+
+        res = compute_volume_profile_levels(highs, lows, vols, num_bins=12, value_area_pct=0.70)
+        self.assertIsNotNone(res)
+        assert res is not None
+        val, poc, vah = res
+        self.assertLess(val, poc)
+        self.assertLess(poc, vah)
+        self.assertGreaterEqual(poc, 100.0)
+        self.assertLessEqual(poc, 103.5)
+
+    def test_balance_failed_auction_buy_and_context_parity(self) -> None:
+        from cfd_bot.domain.strategies.amt_volume_profile import (
+            AMTVolumeProfileStrategy,
+            compute_volume_profile_levels,
+        )
+
+        strat = AMTVolumeProfileStrategy(
+            regime_mode=1,
+            profile_lookback_bars=40,
+            profile_bins=20,
+            vol_avg_period=10,
+            min_vol_ratio=1.2,
+            rejection_wick_ratio=1.2,
+            trade_start_hour_utc=0,
+            trade_end_hour_utc=0,
+        )
+        start = datetime(2026, 11, 25, 0, 0, tzinfo=timezone.utc)
+        rows = []
+        # 50 consolidation bars centered around 20100..20150 with heavy volume near 20130
+        for idx in range(50):
+            ts = start + timedelta(minutes=5 * idx)
+            if idx % 3 == 0:
+                o, h, l, c, v = 20125.0, 20135.0, 20120.0, 20132.0, 400
+            else:
+                o, h, l, c, v = 20105.0, 20150.0, 20100.0, 20120.0, 120
+            rows.append({"time": ts, "open": o, "high": h, "low": l, "close": c, "tick_volume": v})
+
+        df_hist = pd.DataFrame(rows)
+        prof = compute_volume_profile_levels(
+            df_hist["high"].to_numpy(dtype=float)[-40:],
+            df_hist["low"].to_numpy(dtype=float)[-40:],
+            df_hist["tick_volume"].to_numpy(dtype=float)[-40:],
+            num_bins=20,
+            value_area_pct=0.70,
+        )
+        self.assertIsNotNone(prof)
+        assert prof is not None
+        val, poc, _vah = prof
+
+        # Bar 50: probes below VAL and rejects back inside below POC with high tick volume
+        ts_sig = start + timedelta(minutes=5 * 50)
+        probe_low = val - 18.0
+        sig_open = val + 0.25 * (poc - val)
+        sig_close = val + 0.65 * (poc - val)
+        rows.append(
+            {
+                "time": ts_sig,
+                "open": sig_open,
+                "high": sig_close + 1.0,
+                "low": probe_low,
+                "close": sig_close,
+                "tick_volume": 650,
+            }
+        )
+        # Forming bar 51 (ignored by generate_signal)
+        rows.append(
+            {
+                "time": start + timedelta(minutes=5 * 51),
+                "open": sig_close,
+                "high": sig_close + 2.0,
+                "low": sig_close - 2.0,
+                "close": sig_close + 1.0,
+                "tick_volume": 100,
+            }
+        )
+        df = pd.DataFrame(rows)
+        spec = SymbolSpec(
+            **{
+                **make_spec().__dict__,
+                "name": "USTECc",
+                "ask": sig_close + 1.5,
+                "bid": sig_close,
+            }
+        )
+
+        sig_live = strat.generate_signal(spec, df)
+        self.assertIsNotNone(sig_live)
+        assert sig_live is not None
+        self.assertEqual(sig_live.side, OrderSide.BUY)
+        self.assertIn("AMT Balance BUY", sig_live.reason)
+        self.assertLess(sig_live.sl_price, sig_live.entry_price)
+        self.assertGreater(sig_live.tp_price, sig_live.entry_price)
+
+        closed = df.iloc[:-1].reset_index(drop=True)
+        ctx = strat.precompute_backtest_context(closed)
+        sig_bt = strat.generate_signal_from_context(spec, ctx, len(closed))
+        self.assertEqual(sig_bt, sig_live)
+
+    def test_imbalance_breakout_buy_and_registry(self) -> None:
+        from cfd_bot.domain.strategies.amt_volume_profile import (
+            AMTVolumeProfileStrategy,
+            compute_volume_profile_levels,
+        )
+        from cfd_bot.domain.strategies.registry import build_strategy, list_strategy_descriptors
+
+        names = [item["name"] for item in list_strategy_descriptors()]
+        self.assertIn("AMTVolumeProfile", names)
+        built = build_strategy("AMTVolumeProfile", {"regime_mode": 2})
+        self.assertIsInstance(built, AMTVolumeProfileStrategy)
+
+        strat = AMTVolumeProfileStrategy(
+            regime_mode=2,
+            profile_lookback_bars=40,
+            profile_bins=20,
+            vol_avg_period=10,
+            breakout_vol_ratio=1.5,
+            trade_start_hour_utc=0,
+            trade_end_hour_utc=0,
+        )
+        start = datetime(2026, 11, 25, 0, 0, tzinfo=timezone.utc)
+        rows = []
+        for idx in range(50):
+            ts = start + timedelta(minutes=5 * idx)
+            rows.append(
+                {
+                    "time": ts,
+                    "open": 20110.0,
+                    "high": 20140.0,
+                    "low": 20100.0,
+                    "close": 20120.0,
+                    "tick_volume": 120,
+                }
+            )
+        df_hist = pd.DataFrame(rows)
+        prof = compute_volume_profile_levels(
+            df_hist["high"].to_numpy(dtype=float)[-40:],
+            df_hist["low"].to_numpy(dtype=float)[-40:],
+            df_hist["tick_volume"].to_numpy(dtype=float)[-40:],
+            num_bins=20,
+            value_area_pct=0.70,
+        )
+        assert prof is not None
+        _val, _poc, vah = prof
+
+        # Bar 50: strong bullish breakout closing decisively above VAH with 3x volume
+        bo_close = vah + 35.0
+        rows.append(
+            {
+                "time": start + timedelta(minutes=5 * 50),
+                "open": vah - 2.0,
+                "high": bo_close + 2.0,
+                "low": vah - 3.0,
+                "close": bo_close,
+                "tick_volume": 450,
+            }
+        )
+        rows.append(
+            {
+                "time": start + timedelta(minutes=5 * 51),
+                "open": bo_close,
+                "high": bo_close + 2.0,
+                "low": bo_close - 1.0,
+                "close": bo_close + 1.0,
+                "tick_volume": 100,
+            }
+        )
+        df = pd.DataFrame(rows)
+        spec = SymbolSpec(
+            **{
+                **make_spec().__dict__,
+                "name": "USTECc",
+                "ask": bo_close + 1.5,
+                "bid": bo_close,
+            }
+        )
+        sig = strat.generate_signal(spec, df)
+        self.assertIsNotNone(sig)
+        assert sig is not None
+        self.assertEqual(sig.side, OrderSide.BUY)
+        self.assertIn("AMT Imbalance BUY", sig.reason)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,38 @@
+services:
+  mt5-wine:
+    image: gmag11/metatrader5_vnc:latest
+    container_name: cfd-mt5-wine
+    restart: unless-stopped
+    ports:
+      # Bind VNC web UI to localhost only; access via SSH tunnel:
+      # ssh -L 3000:127.0.0.1:3000 user@your-vps-ip
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - mt5_wine_config:/config
+    environment:
+      - TZ=UTC
+
+  cfd-bot:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: cfd-mt5-bot
+    restart: unless-stopped
+    depends_on:
+      - mt5-wine
+    env_file:
+      - .env
+    environment:
+      - MT5_RPC_HOST=mt5-wine
+      - MT5_RPC_PORT=8001
+    ports:
+      # Bind Operation Center & API to localhost only (safe for Hermes + SSH tunnel)
+      - "127.0.0.1:8787:8787"
+    volumes:
+      - ./data:/app/data
+      - ./logs:/app/logs
+      - ./config:/app/config
+      - ./.env:/app/.env
+
+volumes:
+  mt5_wine_config:

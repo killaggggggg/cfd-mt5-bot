@@ -328,6 +328,47 @@ class TestBotRunner(unittest.TestCase):
         self.assertTrue(any(adj.action_name == "TIME_STOP_CLOSE" and adj.executed for adj in res.adjustments))
         self.assertTrue(any(req.get("position") == 88001 for req in gw.sent_requests))
 
+    def test_notifier_receives_execution_alert(self) -> None:
+        class SpyNotifier:
+            def __init__(self) -> None:
+                self.messages: list[tuple[str, str]] = []
+
+            def notify(self, title: str, message: str) -> None:
+                self.messages.append((title, message))
+
+        now = datetime(2026, 11, 25, 10, 0, tzinfo=timezone.utc)
+        gw = FakeMT5Gateway(make_spec(now))
+        sig = TradeSignal(
+            symbol="XAUUSD",
+            side=OrderSide.BUY,
+            entry_price=2600.20,
+            sl_price=2595.00,
+            tp_price=2612.00,
+            expected_hold_days=0.0,
+            atr=4.0,
+            reason="AMT Balance BUY",
+        )
+        cfg = BotConfig(
+            symbol="XAUUSD",
+            timeframe="M5",
+            dry_run=False,
+            risk=RiskConfig(lot_mode=LotMode.FIXED, fixed_lot=0.01),
+        )
+        spy = SpyNotifier()
+        runner = BotRunner(
+            cfg,
+            gw,
+            StubStrategy(sig),
+            executor=OrderExecutor(gw, magic_number=202611, dry_run=False),
+            calendar_service=FakeCalendarService(),
+            notifier=spy,
+        )
+        res = runner.evaluate_once(now=now)
+        self.assertEqual(res.status, "executed")
+        self.assertEqual(len(spy.messages), 1)
+        self.assertIn("LIVE EXECUTED", spy.messages[0][0])
+        self.assertIn("AMT Balance BUY", spy.messages[0][1])
+
 
 if __name__ == "__main__":
     unittest.main()

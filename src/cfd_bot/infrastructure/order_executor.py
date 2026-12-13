@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-import MetaTrader5 as mt5
+from cfd_bot.infrastructure.mt5_client import mt5_client as mt5
 
 from cfd_bot.domain.models import (
     ExecutionResult,

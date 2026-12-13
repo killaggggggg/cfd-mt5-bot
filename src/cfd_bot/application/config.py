@@ -34,12 +34,14 @@ def _coerce_optional_number(value: Any) -> Any:
 
 
 class MT5ConnectionConfig(BaseModel):
-    """MT5 terminal login and path configuration."""
+    """MT5 terminal login, path, and optional Linux RPC bridge configuration."""
 
     login: Optional[int] = None
     password: Optional[str] = None
     server: Optional[str] = None
     path: Optional[str] = None
+    rpc_host: Optional[str] = None
+    rpc_port: int = 8001
 
 
 class RiskConfig(BaseModel):
@@ -254,6 +256,8 @@ def load_config_from_env(env_path: Optional[str] = None) -> BotConfig:
             password=os.getenv("MT5_PASSWORD") or None,
             server=os.getenv("MT5_SERVER") or None,
             path=os.getenv("MT5_PATH") or None,
+            rpc_host=(os.getenv("MT5_RPC_HOST") or "").strip() or None,
+            rpc_port=_env_int("MT5_RPC_PORT", 8001) or 8001,
         ),
         risk=RiskConfig(
             lot_mode=LotMode(os.getenv("LOT_MODE", LotMode.DYNAMIC_RISK.value).strip().lower()),

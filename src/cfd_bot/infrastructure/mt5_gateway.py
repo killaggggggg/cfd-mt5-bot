@@ -4,37 +4,12 @@ import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
-import MetaTrader5 as mt5
 import pandas as pd
 
 from cfd_bot.application.config import MT5ConnectionConfig
 from cfd_bot.domain.models import AccountState, OpenPosition, OrderSide, SymbolSpec
 from cfd_bot.domain.ports import MarketGatewayPort
-
-
-TIMEFRAME_MAP: dict[str, int] = {
-    "M1": mt5.TIMEFRAME_M1,
-    "M2": mt5.TIMEFRAME_M2,
-    "M3": mt5.TIMEFRAME_M3,
-    "M4": mt5.TIMEFRAME_M4,
-    "M5": mt5.TIMEFRAME_M5,
-    "M6": mt5.TIMEFRAME_M6,
-    "M10": mt5.TIMEFRAME_M10,
-    "M12": mt5.TIMEFRAME_M12,
-    "M15": mt5.TIMEFRAME_M15,
-    "M20": mt5.TIMEFRAME_M20,
-    "M30": mt5.TIMEFRAME_M30,
-    "H1": mt5.TIMEFRAME_H1,
-    "H2": mt5.TIMEFRAME_H2,
-    "H3": mt5.TIMEFRAME_H3,
-    "H4": mt5.TIMEFRAME_H4,
-    "H6": mt5.TIMEFRAME_H6,
-    "H8": mt5.TIMEFRAME_H8,
-    "H12": mt5.TIMEFRAME_H12,
-    "D1": mt5.TIMEFRAME_D1,
-    "W1": mt5.TIMEFRAME_W1,
-    "MN1": mt5.TIMEFRAME_MN1,
-}
+from cfd_bot.infrastructure.mt5_client import MT5_TIMEFRAME_MAP as TIMEFRAME_MAP, mt5_client as mt5
 
 SYMBOL_ALIASES: dict[str, tuple[str, ...]] = {
     "XAUUSD": ("XAUUSD", "GOLD"),
@@ -65,6 +40,7 @@ class LiveMT5Gateway:
         self._commission_cache: dict[str, Optional[float]] = {}
 
     def connect(self) -> bool:
+        mt5.configure_rpc(self._conn.rpc_host, self._conn.rpc_port)
         params: dict[str, Any] = {}
         if self._conn.path:
             params["path"] = self._conn.path

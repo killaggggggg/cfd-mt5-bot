@@ -16,6 +16,7 @@ from cfd_bot.domain.strategies import build_strategy
 from cfd_bot.infrastructure.calendar_service import EconomicCalendarService
 from cfd_bot.infrastructure.mt5_gateway import LiveMT5Gateway
 from cfd_bot.infrastructure.order_executor import OrderExecutor
+from cfd_bot.infrastructure.telegram_notifier import TelegramNotifier
 
 
 def main() -> None:
@@ -43,6 +44,7 @@ def main() -> None:
         strategy=strategy,
         executor=executor,
         calendar_service=calendar,
+        notifier=TelegramNotifier.from_env(),
     )
     runner.run_forever()
 

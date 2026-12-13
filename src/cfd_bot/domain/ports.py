@@ -187,6 +187,12 @@ class StrategyPort(Protocol):
     def generate_signal(self, spec: SymbolSpec, rates: pd.DataFrame) -> Optional[TradeSignal]: ...
 
 
+class NotifierPort(Protocol):
+    """Abstract outbound notification channel (e.g. Telegram push alerts)."""
+
+    def notify(self, title: str, message: str) -> None: ...
+
+
 # Backward-compatible Protocol aliases
 MT5GatewayProtocol = MarketGatewayPort
 CalendarServiceProtocol = CalendarPort

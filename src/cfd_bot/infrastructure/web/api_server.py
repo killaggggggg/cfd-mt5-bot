@@ -19,6 +19,7 @@ from cfd_bot.domain.ports import CalendarPort, MarketGatewayPort
 from cfd_bot.infrastructure.calendar_service import EconomicCalendarService
 from cfd_bot.infrastructure.mt5_gateway import LiveMT5Gateway
 from cfd_bot.infrastructure.order_executor import OrderExecutor
+from cfd_bot.infrastructure.telegram_notifier import TelegramNotifier
 
 
 def build_operation_service(
@@ -35,6 +36,7 @@ def build_operation_service(
         gateway=gateway,
         config=config,
         calendar_service=calendar_service,
+        notifier=TelegramNotifier.from_env(),
         gateway_factory=lambda mt5_cfg: LiveMT5Gateway(mt5_cfg),
         calendar_factory=lambda prev_cfg, cache_dir, custom_path: EconomicCalendarService(
             prev_cfg,

@@ -450,7 +450,7 @@ class TestApiServer(unittest.TestCase):
             self.assertEqual(cat["active_strategy"], "M5KernelPullback")
             self.assertEqual(
                 [s["name"] for s in cat["strategies"]],
-                ["M5KernelPullback", "VolatilitySqueezeBreakout", "M5RangeScalper"],
+                ["M5KernelPullback", "VolatilitySqueezeBreakout", "M5RangeScalper", "AMTVolumeProfile"],
             )
             conflict_codes = {c["code"] for c in cat.get("defensive_conflicts", [])}
             self.assertEqual(

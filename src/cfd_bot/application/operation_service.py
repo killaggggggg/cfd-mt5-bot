@@ -26,7 +26,7 @@ from cfd_bot.domain.models import (
     TradeSignal,
     extract_symbol_currencies,
 )
-from cfd_bot.domain.ports import CalendarPort, MarketGatewayPort, OrderExecutorPort
+from cfd_bot.domain.ports import CalendarPort, MarketGatewayPort, NotifierPort, OrderExecutorPort
 from cfd_bot.domain.post_news_analyzer import PostNewsAnalyzer
 from cfd_bot.domain.preventive_guard import PreventiveGuard
 from cfd_bot.domain.risk_engine import RiskEngine, estimate_notional_per_lot
@@ -111,7 +111,8 @@ class OperationService:
         calendar_service: Optional[CalendarPort] = None,
         executor_factory: Optional[Callable[[MarketGatewayPort, int, int, bool], OrderExecutorPort]] = None,
         gateway_factory: Optional[Callable[[MT5ConnectionConfig], MarketGatewayPort]] = None,
-        calendar_factory: Optional[Callable[[PreventiveConfig, Path, Optional[Path]], CalendarPort]] = None,
+                calendar_factory: Optional[Callable[[PreventiveConfig, Path, Optional[Path]], CalendarPort]] = None,
+        notifier: Optional[NotifierPort] = None,
         enable_file_log: bool = True,
     ) -> None:
         self.root_dir = Path(root_dir).resolve()
@@ -144,6 +145,7 @@ class OperationService:
         self._connected = False
         self._calendar_factory = calendar_factory
         self._executor_factory = executor_factory
+        self._notifier = notifier
 
         if calendar_service is not None:
             self._calendar: Optional[CalendarPort] = calendar_service
@@ -172,6 +174,7 @@ class OperationService:
             strategy=self._strategy,
             executor=self._build_executor(self.config),
             calendar_service=self._calendar,
+            notifier=self._notifier,
         )
 
         self._worker_thread: Optional[threading.Thread] = None
@@ -1160,6 +1163,7 @@ class OperationService:
                 strategy=self._strategy,
                 executor=self._build_executor(new_cfg),
                 calendar_service=self._calendar,
+                notifier=self._notifier,
             )
 
         logger.info(
@@ -1339,6 +1343,7 @@ class OperationService:
                 strategy=self._strategy,
                 executor=self._build_executor(new_cfg),
                 calendar_service=self._calendar,
+                notifier=self._notifier,
             )
 
         logger.info(
@@ -1380,6 +1385,7 @@ class OperationService:
                 strategy=self._strategy,
                 executor=self._build_executor(new_cfg),
                 calendar_service=self._calendar,
+                notifier=self._notifier,
             )
 
         logger.info(

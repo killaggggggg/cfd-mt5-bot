@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import asdict
 from typing import Any, Optional
 
+from cfd_bot.domain.strategies.amt_volume_profile import AMTVolumeProfileStrategy
 from cfd_bot.domain.strategies.base import BaseStrategy
 from cfd_bot.domain.strategies.m5_kernel_pullback import M5KernelPullbackStrategy
 from cfd_bot.domain.strategies.m5_range_scalper import M5RangeScalperStrategy
@@ -13,6 +14,7 @@ STRATEGY_CLASSES: dict[str, type[BaseStrategy]] = {
     "M5KernelPullback": M5KernelPullbackStrategy,
     "VolatilitySqueezeBreakout": VolatilitySqueezeBreakoutStrategy,
     "M5RangeScalper": M5RangeScalperStrategy,
+    "AMTVolumeProfile": AMTVolumeProfileStrategy,
 }
 
 
