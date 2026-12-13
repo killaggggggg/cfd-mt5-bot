@@ -4,4 +4,6 @@ pydantic>=2.0.0
 python-dotenv>=1.0.0
 starlette>=0.40.0
 uvicorn>=0.30.0
-mt5linux>=0.1.9
+mt5linux==0.1.9
+rpyc==5.0.1
+plumbum==1.7.0
