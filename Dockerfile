@@ -1,3 +1,11 @@
+FROM node:20-alpine AS ui-builder
+
+WORKDIR /ui
+COPY ui/package.json ui/package-lock.json ./
+RUN npm ci
+COPY ui/ ./
+RUN npm run build
+
 FROM python:3.11-slim
 
 WORKDIR /app
@@ -13,7 +21,7 @@ COPY pyproject.toml README.md ./
 COPY src ./src
 COPY scripts ./scripts
 COPY config ./config
-COPY ui/dist ./ui/dist
+COPY --from=ui-builder /ui/dist ./ui/dist
 
 RUN mkdir -p /app/data/cache /app/logs
 
