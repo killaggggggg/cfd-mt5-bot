@@ -15,7 +15,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONPATH=/app/src
 
 COPY requirements-linux.txt ./
-RUN pip install --no-cache-dir -r requirements-linux.txt
+RUN pip install --no-cache-dir -r requirements-linux.txt \
+    && pip install --no-cache-dir --no-deps mt5linux==0.1.9
 
 COPY pyproject.toml README.md ./
 COPY src ./src
